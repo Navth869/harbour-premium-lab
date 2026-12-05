@@ -61,6 +61,26 @@ With no rates the model has little advantage over a peer median and cannot ident
 
 ## What the data does not support
 
+### Survival analysis for policy lapse
+
+The [VHIS data dictionary](https://www.vhis.gov.hk/public/data/vhis-standard-premium-data-dictionary.pdf) defines published tariffs, not cancellations, exposures or follow-up. We reuse the same 26 certification IDs as grouping keys, not price cells as policyholders. The premium hierarchy estimates prices; the survival hierarchy has its own outcome, likelihood and priors. An insurer's published price, its schedule effective date, and the absence of a rate do not establish that a policy lapsed. The model does not claim that a higher premium causes lapse.
+
+**Model.** From policy issue, follow the first lapse or independent administrative censoring, for up to five policy years. Within each one-year tenure band j, plan i has constant hazard h(i,j). If there are D lapses and E policy-years exposed, the likelihood is proportional to h^D exp(−E h). We use h(i,j) | b(j) ~ Gamma(shape=3, rate=b(j)), and independently b(j) ~ Gamma(shape=5, rate=0.12). Given b, the conditional posterior has shape 3+D and rate b+E: no exposure gives the peer-informed distribution, while long follow-up gives more weight to the plan's observed experience. Shape 3 fixes the amount of between-plan dispersion; it is an assumption, not a learned hyperparameter. Shared rates are integrated on a log grid and 6,000 posterior draws propagate uncertainty. We estimate the chance of lapsing during year j conditional on being in force at its start as 1−exp(−h(i,j)). Lapse-free survival from issue through year t is exp(−sum of hazards through t). Credible intervals describe uncertainty in these probabilities, not outcomes of individual clients.
+
+**Run the simulated study:** `python lapse.py --demo`. A fixed seed generates 2,650 hypothetical policies across the same 26 IDs, generates event times from known hazards, and independently ends follow-up at an administrative cutoff. Published premiums, sex and smoking do not determine these fabricated events. Across 130 plan/year endpoints, the posterior median survival had 2.63 percentage points mean absolute error against the generating curve; 93.8% of true values lay in the nominal 90% pointwise intervals. This is a one-run recovery check under a compatible generator, not field validation or evidence about individual insurers. The browser intentionally names no real insurer in this panel.
+
+**Run privately on genuine observations:** `python lapse.py --csv /private/policy_histories.csv > /private/lapse_summary.json`. This offline command emits plan-level summaries only; it does not change the app snapshot. Keep both input and output outside the checkout and never commit real records, even with pseudonyms. Include all eligible issued policies, not just cancellations or policies still active at extraction. Required columns (example rows below are fabricated):
+
+```csv
+policy_id,plan_id,followup_years,status
+example-001,S00023-01-000-03,1.42,lapse
+example-002,S00023-01-000-03,2.50,censored
+```
+
+Use unique pseudonymous IDs and exact plan certification IDs from the catalogue. Compute positive follow-up from issue to the effective lapse date for a lapse, or the last known in-force date for administrative censoring. Define the grace period and treatment of reinstatement consistently. A lapse at a year-end belongs to the year just completed; an observation beyond year five contributes five years of exposure but no later event. Supply a complete inception cohort: late entry, competing deaths/maturities, recurrent lapses or transfers require a different design. Do not silently relabel competing exits as administrative censoring. Estimates in bands with zero exposure come from the hierarchy, not that plan’s own records.
+
+For production, check censoring and coding by plan, define competing risks, examine sensitivity to priors, then validate on a later issue cohort using event-time calibration and censoring-aware prediction error. To estimate premium associations, add dated renewal offers and actual premium changes before each risk interval; applying this single snapshot retrospectively would leak future information.
+
 The [Health Bureau](https://data.gov.hk/en-data/dataset/hk-hhb-hhbvhis-vhis-standard-premium) explains that levies, payment-mode effects, discounts, smoker differences and health-risk loadings may not be reflected. Premiums may be changed at renewal. Do not interpret the age chart as a client's future trajectory, rank plans by value, or use these models to approve or deny cover.
 
 For a next actuarial study, choose the outcome before choosing the method:
@@ -69,7 +89,7 @@ For a next actuarial study, choose the outcome before choosing the method:
 |---|---|---|
 | Bayesian learning | Extend the implemented hierarchy with plan attributes and validate on entire withheld insurers and later snapshots. | Comparable benefit definitions, insurer grouping and archived revisions. |
 | Risk theory and simulation | Simulate aggregate claims as frequency × severity and apply deductibles and limits. | Policy exposure, claim counts and amounts, benefits, expenses and reinsurance; a price table alone cannot identify these. |
-| Survival modelling | Estimate time to first claim or lapse with right censoring. | Policy start/end dates, event indicators, dates and competing exits. |
+| Survival modelling | Validate the implemented first-lapse model on longitudinal experience and extend it to competing exits. | Complete inception cohorts, event and censoring dates and exit reasons. |
 | Time series | Backtest forecast premium revisions using rolling forecast origins. | Multiple archived schedules per product; a cross-section of ages is not a time series. |
 | Deep learning / stochastic calculus | Only benchmark a neural model on a substantially richer portfolio; model discount-rate risk separately for long-duration liabilities. | Independent portfolio outcomes, dated cash flows and observable yield inputs, not merely more derived rows from the same tariff. |
 

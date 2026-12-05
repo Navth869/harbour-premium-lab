@@ -3,6 +3,19 @@ const el = id => document.getElementById(id);
 const money = v => 'HK$' + v.toLocaleString('en-HK', {maximumFractionDigits:2});
 const form = el('form');
 let db, applied;
+function renderSurvival(){
+  if(!db) return;
+  const d=db.lapseDemo,a=d.examples[Number(el('cohort').value)],y=Number(el('horizon').value)-1;
+  const pct=v=>(100*v).toFixed(1)+'%';
+  const range=q=>pct(q[0])+' to '+pct(q[2]);
+  el('experience').textContent='Simulated year '+(y+1)+': '+a.lapses[y]+' lapse events over '+a.exposure[y].toFixed(2)+' policy-years of exposure.';
+  el('conditionalRisk').textContent=pct(a.conditional[y][1]);
+  el('persist').textContent=pct(a.survival[y][1]);
+  el('credible').textContent='90% posterior credible intervals: annual lapse risk '+range(a.conditional[y])+'; cumulative lapse-free probability '+range(a.survival[y])+'.';
+  el('survivalCurve').innerHTML='<table><thead><tr><th>Through year</th><th>Lapse-free probability</th><th>90% interval</th></tr></thead><tbody>'+a.survival.map((q,i)=>'<tr><td>'+(i+1)+'</td><td>'+pct(q[1])+'</td><td>'+range(q)+'</td></tr>').join('')+'</tbody></table>';
+  el('lapseFit').textContent='Simulation check only: '+d.policies.toLocaleString()+' fictitious policies across '+d.plans+' plan IDs. Across all plan-year endpoints, median survival estimates differed from the generating probabilities by '+d.recovery_mae_pp+' percentage points on average; '+d.recovery_coverage+'% of generating values fell in the 90% intervals. This is one simulated dataset, not validation against customers.';
+}
+for(const id of ['cohort','horizon']) el(id).addEventListener('change',renderSurvival);
 function renderPool(){
   if(!applied) return;
   const {p,k,age}=applied, mode=el('scenario').value;
@@ -68,6 +81,6 @@ async function start(){
   const b=db.bayes;
   const methods=[['zero','Peers only','Bayesian'],['peer','Peers only','Peer median'],['three','Three rates','Bayesian'],['scaledPeer','Three rates','Rescaled peer median'],['interpolation','Three rates','Plan-only interpolation']];
   el('poolbench').innerHTML='<p>Hold out one of '+b.families+' distinct schedules at a time. Compare all methods on the same '+b.cells.toLocaleString()+' non-anchor cells. Exact duplicate schedules count once.</p><table><thead><tr><th>Evidence</th><th>Method</th><th>Annual MAE</th></tr></thead><tbody>'+methods.map(([id,n,title])=>'<tr><td>'+n+'</td><td>'+title+'</td><td>'+money(b.mae[id])+'</td></tr>').join('')+'</tbody></table><p>Observed coverage of the nominal 90% intervals: '+b.coverage.zero+'% with peers only; '+b.coverage.three+'% with three rates. These are pointwise intervals tested on this snapshot, not guarantees.</p>';
-  render();el('submit').disabled=false;
+  render();renderSurvival();el('submit').disabled=false;
 }
 start().catch(()=>{el('status').textContent='Schedules could not load. Reload the page to try again.'});

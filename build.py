@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from bayes import experiment
+from lapse import demo
 
 ROOT = Path(__file__).resolve().parent
 AGES = np.arange(18, 65)
@@ -70,8 +71,9 @@ def build():
     out = dict(plans=plans, tests=len(actual), cells=len(curves)*len(AGES), metrics=metrics, spacing=spacing,
                tuning={s:round(v,2) for s,v in options.items()})
     out['bayes'] = experiment(plans, AGES, CODES)
+    out['lapseDemo'] = demo([p['id'] for p in plans])
     (ROOT / 'web/rates.json').write_text(json.dumps(out, separators=(',',':'), allow_nan=False))
-    print({k:v for k,v in out.items() if k != 'plans'}, 'plans:',len(plans))
+    print({k:v for k,v in out.items() if k not in ('plans','lapseDemo')}, 'plans:',len(plans))
     return out
 
 
