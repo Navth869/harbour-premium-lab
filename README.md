@@ -39,6 +39,26 @@ Hold ages 30–32, 45–47 and 58–60 out across every plan and profile. On the
 
 For VHIS Standard Care at age 60, interpolation produced HK$14,566.50 vs HK$9,666 published. The difference of HK$4,900.50 illustrates why average error should not be read as a worst-case bound. For visualisation only, the deployed spline is refitted on all 47 ages. Its displayed value for any age is not a held-out prediction. The lookup is not a competitor in the held-out model test: it cannot return an intentionally withheld cell.
 
+## Bayesian hierarchical plan model
+
+Open Model lab → Borrowing strength across plans. Choose no rates or three observed rates for the current plan/profile. Both scenarios deliberately hide the target tariff family from training, including exact copies with other IDs. This is separate from the client-facing official lookup and the single-plan fitted spline.
+
+**Hierarchy.** For each sex/smoking category, the latent 47-vector of annual log premiums for family j follows a multivariate normal distribution with a shared mean age curve and covariance. Give the shared mean a normal prior conditional on covariance, and give the covariance an inverse-Wishart prior. Marginalising both gives an exact multivariate Student-t predictive distribution for a new plan curve. Conditioning that distribution on the plan’s observed log rates at 25, 40 and 55 shifts predictions towards that plan at ages with similar cross-plan variation. Distinct plans, not 4,888 tariff cells, are the units informing the hyperparameters. Categories are fitted separately; the model does not infer a causal smoking or sex effect.
+
+**Reproducible prior.** The log-scale prior mean at age a is log(3500) + 0.035(a−35), with strength 0.1 family. Prior degrees of freedom are d+3 for d=47. Expected covariance between ages a,b is 0.30² exp(−|a−b|/10), plus 0.05² on the diagonal; the inverse-Wishart scale matrix is twice this covariance. These are fixed modelling assumptions, not estimated from the test families. Return the exponentiated log-scale median and the 5th/95th percentiles. Anchors are exact observed tariff cells, so they have no predictive uncertainty once supplied.
+
+**Test design.** Collapse 26 plan IDs to 24 exact full-schedule families. Hold one family out, fit the hierarchy using the other 23, and evaluate both evidence scenarios on the same remaining 44 ages per profile: 24 × 4 × 44 = 4,224 scored cells. Three-rate baselines see the identical anchors. Plan-only interpolation uses constant endpoint extrapolation; rescaled peer median multiplies the peer age curve by the median target-to-peer ratio at the three anchors. None of the three target rates is included in scoring. This is not the earlier blocked-age experiment.
+
+| Evidence from withheld plan | Method | MAE (HKD/year) | Empirical coverage of 90% interval |
+|---|---|---:|---:|
+| None | Hierarchical Bayes | 995.18 | 90.67% |
+| None | Median of peer tariffs at each age | 1,013.34 | Not estimated |
+| Three rates | Hierarchical Bayes | 234.97 | 96.52% |
+| Three rates | Rescaled peer median | 359.32 | Not estimated |
+| Three rates | Plan-only interpolation | 569.33 | Not estimated |
+
+With no rates the model has little advantage over a peer median and cannot identify the target’s pricing strategy. Three anchor rates help it recover the missing curve; intervals are conservative in aggregate in this test. Coverage is marginal across correlated cells, not a simultaneous band, an individual guarantee, or proof of calibration on another year's plans. Near-duplicate tariffs and shared insurers may still make this easier than predicting an entirely new insurer or product class. The model predicts published schedule differences, not underwriting decisions.
+
 ## What the data does not support
 
 The [Health Bureau](https://data.gov.hk/en-data/dataset/hk-hhb-hhbvhis-vhis-standard-premium) explains that levies, payment-mode effects, discounts, smoker differences and health-risk loadings may not be reflected. Premiums may be changed at renewal. Do not interpret the age chart as a client's future trajectory, rank plans by value, or use these models to approve or deny cover.
@@ -47,7 +67,7 @@ For a next actuarial study, choose the outcome before choosing the method:
 
 | Coursework | Defensible next experiment | Additional evidence needed |
 |---|---|---|
-| Bayesian learning | Partially pool schedule slopes across insurers; compare against the simple baseline on withheld products. | Product attributes and careful isolation of duplicate tariff families. |
+| Bayesian learning | Extend the implemented hierarchy with plan attributes and validate on entire withheld insurers and later snapshots. | Comparable benefit definitions, insurer grouping and archived revisions. |
 | Risk theory and simulation | Simulate aggregate claims as frequency × severity and apply deductibles and limits. | Policy exposure, claim counts and amounts, benefits, expenses and reinsurance; a price table alone cannot identify these. |
 | Survival modelling | Estimate time to first claim or lapse with right censoring. | Policy start/end dates, event indicators, dates and competing exits. |
 | Time series | Backtest forecast premium revisions using rolling forecast origins. | Multiple archived schedules per product; a cross-section of ages is not a time series. |

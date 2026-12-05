@@ -5,6 +5,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+from bayes import experiment
 
 ROOT = Path(__file__).resolve().parent
 AGES = np.arange(18, 65)
@@ -68,6 +69,7 @@ def build():
                           mape=round(float(np.mean(np.abs(e)/actual)*100),2))
     out = dict(plans=plans, tests=len(actual), cells=len(curves)*len(AGES), metrics=metrics, spacing=spacing,
                tuning={s:round(v,2) for s,v in options.items()})
+    out['bayes'] = experiment(plans, AGES, CODES)
     (ROOT / 'web/rates.json').write_text(json.dumps(out, separators=(',',':'), allow_nan=False))
     print({k:v for k,v in out.items() if k != 'plans'}, 'plans:',len(plans))
     return out

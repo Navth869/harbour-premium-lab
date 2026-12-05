@@ -2,7 +2,19 @@
 const el = id => document.getElementById(id);
 const money = v => 'HK$' + v.toLocaleString('en-HK', {maximumFractionDigits:2});
 const form = el('form');
-let db;
+let db, applied;
+function renderPool(){
+  if(!applied) return;
+  const {p,k,age}=applied, mode=el('scenario').value;
+  const [med,lo,hi]=p.bayes[k][mode].map(v=>v[age-18]);
+  const known=mode==='three' && db.bayes.anchors.includes(age);
+  el('applied').textContent=p.name+' · '+el('profile').textContent;
+  el('medlabel').textContent=known?'Supplied rate / year':'Predicted median / year';
+  el('poolmed').textContent=money(med);
+  el('rangeLabel').textContent=known?'Supplied age':'90% predictive interval';
+  el('poolrange').textContent=known?'Observed, not predicted':money(lo)+' to '+money(hi);
+}
+el('scenario').addEventListener('change',renderPool);
 function chart(actual, fit, age) {
   const W=640, left=48, right=616, top=13, bottom=127;
   const ymax=Math.ceil(Math.max(...actual,...fit)/3000)*3000;
@@ -31,6 +43,7 @@ function render() {
   el('sheet').textContent='View schedule effective '+p.date.slice(0,4)+'-'+p.date.slice(4,6)+'-'+p.date.slice(6)+' ↗';
   el('status').textContent='Calculated on this device. No profile is saved.';
   chart(p.rates[k],p.fitted[k],age);
+  applied={p,k,age};renderPool();
 }
 form.addEventListener('submit',e=>{e.preventDefault();render()});
 form.addEventListener('input',()=>{el('status').textContent='Inputs changed. Calculate to update the result.'});
@@ -52,6 +65,9 @@ async function start(){
   }
   el('metrics').innerHTML='<table><thead><tr><th>Method</th><th>Mean abs. error</th><th>RMSE</th><th>Mean abs. %</th></tr></thead><tbody>'+rows+'</tbody></table>';
   el('method').innerHTML='<p>'+db.plans.length+' plan IDs × 47 ages × four schedule categories = '+db.cells.toLocaleString()+' prices. Ages 30–32, 45–47 and 58–60 were withheld across all plans and profiles ('+db.tests+' prices). Separate age bands selected the spline knot spacing: '+db.spacing+' years. Linear interpolation joins neighbouring observed ages; the median ignores age within a plan and profile.</p><p>These errors measure reconstruction of missing ages for known products. They do not measure error on future rate revisions, unseen products, insurance claims or individual underwritten offers. Coverage is restricted to adult, attained-age, HKD standalone schedules with complete data and an unflagged directory entry.</p>';
+  const b=db.bayes;
+  const methods=[['zero','Peers only','Bayesian'],['peer','Peers only','Peer median'],['three','Three rates','Bayesian'],['scaledPeer','Three rates','Rescaled peer median'],['interpolation','Three rates','Plan-only interpolation']];
+  el('poolbench').innerHTML='<p>Hold out one of '+b.families+' distinct schedules at a time. Compare all methods on the same '+b.cells.toLocaleString()+' non-anchor cells. Exact duplicate schedules count once.</p><table><thead><tr><th>Evidence</th><th>Method</th><th>Annual MAE</th></tr></thead><tbody>'+methods.map(([id,n,title])=>'<tr><td>'+n+'</td><td>'+title+'</td><td>'+money(b.mae[id])+'</td></tr>').join('')+'</tbody></table><p>Observed coverage of the nominal 90% intervals: '+b.coverage.zero+'% with peers only; '+b.coverage.three+'% with three rates. These are pointwise intervals tested on this snapshot, not guarantees.</p>';
   render();el('submit').disabled=false;
 }
 start().catch(()=>{el('status').textContent='Schedules could not load. Reload the page to try again.'});

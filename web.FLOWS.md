@@ -1,0 +1,7 @@
+# Main flows
+
+- Open Estimator: Bowtie, age 35, female non-smoker shows HK$2,460 and a schedule link.
+- Change product, age, sex or smoking; Calculate updates the price, age chart, insurer link and applied profile. Invalid ages must not replace the results.
+- Open Model lab and expand the original test design: three blocked-age baselines remain visible.
+- In the Bayesian experiment, switch between no known rates and three known rates. The median and interval follow the last calculated profile. At a supplied age, the three-rate mode identifies an observation rather than claiming a prediction.
+- Both desktop and mobile layouts fit without horizontal scrolling. The published premium does not change when the research scenario changes.
