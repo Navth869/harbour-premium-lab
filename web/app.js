@@ -1,0 +1,57 @@
+'use strict';
+const el = id => document.getElementById(id);
+const money = v => 'HK$' + v.toLocaleString('en-HK', {maximumFractionDigits:2});
+const form = el('form');
+let db;
+function chart(actual, fit, age) {
+  const W=640, left=48, right=616, top=13, bottom=127;
+  const ymax=Math.ceil(Math.max(...actual,...fit)/3000)*3000;
+  const x=i=>left+i*(right-left)/46, y=v=>bottom-v*(bottom-top)/ymax;
+  const path=vs=>vs.map((v,i)=>(i?'L':'M')+x(i).toFixed(2)+' '+y(v).toFixed(2)).join(' ');
+  let svg='<title>Annual premiums across ages 18 through 64 for the selected profile</title>';
+  for (let j=0;j<=3;j++) {
+    const v=ymax*j/3;
+    svg+='<path stroke="#dfe8df" d="M'+left+' '+y(v)+'H'+right+'"/><text x="40" y="'+(y(v)+4)+'" text-anchor="end">'+(v?v/1000+'k':'0')+'</text>';
+  }
+  for(const a of [18,25,35,45,55,64]) svg+='<text x="'+x(a-18)+'" y="152" text-anchor="middle">'+a+'</text>';
+  const i=age-18;
+  svg+='<path d="'+path(actual)+' L'+right+' '+bottom+' H'+left+'Z" fill="#197c6510"/><path d="'+path(actual)+'" stroke="#167968" fill="none" stroke-width="3"/><path d="'+path(fit)+'" stroke="#aa6825" fill="none" stroke-width="1.8" stroke-dasharray="4 4"/><path d="M'+x(i)+' '+top+'V'+bottom+'" stroke="#748981" stroke-dasharray="3 4"/><circle cx="'+x(i)+'" cy="'+y(actual[i])+'" r="5" fill="#167968" stroke="white" stroke-width="2"/>';
+  el('chart').innerHTML='<g font-family="Arial,sans-serif" font-size="13" fill="#536961">'+svg+'</g>';
+}
+function selected() {return db.plans.find(p=>p.id===el('plan').value)}
+function render() {
+  const p=selected(), age=el('age').valueAsNumber, sex=form.elements.sex.value, smoke=form.elements.smoke.value, k='S'+sex+smoke;
+  const i=age-18, rate=p.rates[k][i];
+  el('name').textContent=p.name;
+  el('price').textContent=money(rate);
+  el('monthly').textContent=money(rate/12);
+  el('estimate').textContent=money(p.fitted[k][i]);
+  el('profile').textContent=['Age '+age,sex==='F'?'Female':'Male',smoke==='N'?'Non-smoker':'Smoker'].join('  ·  ');
+  el('sheet').href=p.doc;
+  el('sheet').textContent='View schedule effective '+p.date.slice(0,4)+'-'+p.date.slice(4,6)+'-'+p.date.slice(6)+' ↗';
+  el('status').textContent='Calculated on this device. No profile is saved.';
+  chart(p.rates[k],p.fitted[k],age);
+}
+form.addEventListener('submit',e=>{e.preventDefault();render()});
+form.addEventListener('input',()=>{el('status').textContent='Inputs changed. Calculate to update the result.'});
+el('plan').addEventListener('change',()=>{el('provider').textContent=selected().company});
+async function start(){
+  const response=await fetch('rates.json');
+  if(!response.ok) throw Error();
+  db=await response.json();
+  for (const p of [...db.plans].sort((a,b)=>a.name.localeCompare(b.name))) {
+    const duplicate=db.plans.filter(q=>q.name===p.name).length>1;
+    el('plan').add(new Option(p.name+(duplicate?' · '+p.id.split('-')[0]:''),p.id));
+  }
+  el('plan').value='S00023-01-000-03';
+  el('provider').textContent=selected().company;
+  let rows='';
+  for(const [key,title] of [['linear','Linear interpolation'],['spline','Log-premium spline'],['median','Plan/profile median']]){
+    const m=db.metrics[key];
+    rows+='<tr><td>'+title+'</td><td>'+money(m.mae)+'</td><td>'+money(m.rmse)+'</td><td>'+m.mape+'%</td></tr>';
+  }
+  el('metrics').innerHTML='<table><thead><tr><th>Method</th><th>Mean abs. error</th><th>RMSE</th><th>Mean abs. %</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  el('method').innerHTML='<p>'+db.plans.length+' plan IDs × 47 ages × four schedule categories = '+db.cells.toLocaleString()+' prices. Ages 30–32, 45–47 and 58–60 were withheld across all plans and profiles ('+db.tests+' prices). Separate age bands selected the spline knot spacing: '+db.spacing+' years. Linear interpolation joins neighbouring observed ages; the median ignores age within a plan and profile.</p><p>These errors measure reconstruction of missing ages for known products. They do not measure error on future rate revisions, unseen products, insurance claims or individual underwritten offers. Coverage is restricted to adult, attained-age, HKD standalone schedules with complete data and an unflagged directory entry.</p>';
+  render();el('submit').disabled=false;
+}
+start().catch(()=>{el('status').textContent='Schedules could not load. Reload the page to try again.'});
