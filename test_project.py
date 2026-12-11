@@ -3,13 +3,15 @@ import json
 import unittest
 import zipfile
 
-from build import ROOT, AGES, CODES, TEST, VALID, build
+import numpy as np
+
+from build import ROOT, AGES, CODES, TEST, VALID, build, spline
 
 
 class PriceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = build()
+        cls.data = build(write=False)
 
     def test_pinned_sources(self):
         for file, digest in [('plan-premium.zip','7ed5ede465cdb3ed2f2e69f3335852eb79bfd203f5167bad7ab5d6d6e0720b07'),
@@ -38,6 +40,22 @@ class PriceTests(unittest.TestCase):
         self.assertEqual(3,self.data['spacing'])
         self.assertAlmostEqual(self.data['metrics']['linear']['mae'],116.67)
         self.assertAlmostEqual(self.data['metrics']['spline']['mae'],120.71)
+
+    def test_committed_rates_fresh(self):
+        committed=json.loads((ROOT/'web/rates.json').read_text())
+        self.assertEqual(json.loads(json.dumps(self.data)),committed)
+
+    def test_every_curve_covers_age_grid(self):
+        for p in self.data['plans']:
+            for k in CODES:
+                self.assertEqual(len(p['rates'][k]),len(AGES))
+                self.assertEqual(len(p['fitted'][k]),len(AGES))
+
+    def test_spline_rejects_nonpositive(self):
+        y=np.full(len(AGES),100.0)
+        y[5]=0.0
+        with self.assertRaises(ValueError):
+            spline(y,np.ones(len(AGES),dtype=bool),3)
 
 
 if __name__=='__main__':

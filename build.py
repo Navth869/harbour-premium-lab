@@ -17,6 +17,8 @@ CODES = ('SFN', 'SFY', 'SMN', 'SMY')
 
 def spline(y, use, spacing):
     # Gaussian-prior MAP on log premium. A fixed ridge penalty regularises slopes.
+    if not np.all(np.isfinite(y[use])) or np.any(y[use] <= 0):
+        raise ValueError('spline needs strictly positive, finite premiums')
     x = (AGES - 18) / 10
     X = np.column_stack([np.ones(len(x)), x] +
                         [np.maximum(AGES - k, 0) / 10 for k in range(18 + spacing, 64, spacing)])
@@ -27,7 +29,7 @@ def spline(y, use, spacing):
     return np.exp(X @ b)
 
 
-def build():
+def build(write=True):
     with zipfile.ZipFile(ROOT / 'data/plan-premium.zip') as archive:
         rows = json.loads(archive.read('plan-premium.json'))['certified-plans']
     with (ROOT / 'data/standard-plans.csv').open(encoding='utf-8-sig', newline='') as f:
@@ -48,7 +50,11 @@ def build():
             curves.append((plan, k, y))
             plan['rates'][k] = y.tolist()
         plans.append(plan)
-    assert len({p['id'] for p in plans}) == len(plans) and plans
+    ids = [p['id'] for p in plans]
+    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    if dupes or not plans:
+        raise ValueError(f'Duplicate or empty plan IDs: {dupes}')
+    print('Included', len(plans), 'of', len(rows), 'source records')
     train = ~(VALID | TEST)
     options = {s: float(np.mean([np.abs(spline(y, train, s)[VALID]-y[VALID]).mean()
                                 for _, _, y in curves])) for s in (3, 5, 8)}
@@ -72,7 +78,8 @@ def build():
                tuning={s:round(v,2) for s,v in options.items()})
     out['bayes'] = experiment(plans, AGES, CODES)
     out['lapseDemo'] = demo([p['id'] for p in plans])
-    (ROOT / 'web/rates.json').write_text(json.dumps(out, separators=(',',':'), allow_nan=False))
+    if write:
+        (ROOT / 'web/rates.json').write_text(json.dumps(out, separators=(',',':'), allow_nan=False))
     print({k:v for k,v in out.items() if k not in ('plans','lapseDemo')}, 'plans:',len(plans))
     return out
 
