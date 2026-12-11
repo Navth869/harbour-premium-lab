@@ -43,9 +43,15 @@ function chart(actual, fit, age) {
   svg+='<path d="'+path(actual)+' L'+right+' '+bottom+' H'+left+'Z" fill="#197c6510"/><path d="'+path(actual)+'" stroke="#167968" fill="none" stroke-width="3"/><path d="'+path(fit)+'" stroke="#aa6825" fill="none" stroke-width="1.8" stroke-dasharray="4 4"/><path d="M'+x(i)+' '+top+'V'+bottom+'" stroke="#748981" stroke-dasharray="3 4"/><circle cx="'+x(i)+'" cy="'+y(actual[i])+'" r="5" fill="#167968" stroke="white" stroke-width="2"/>';
   el('chart').innerHTML='<g font-family="Arial,sans-serif" font-size="13" fill="#536961">'+svg+'</g>';
 }
-function selected() {return db.plans.find(p=>p.id===el('plan').value)}
+function selected() {return db.plans.find(p=>p.id===el('plan').value)||db.plans[0]}
+function validAge() {
+  const a=el('age').valueAsNumber;
+  return Number.isInteger(a)&&a>=18&&a<=64?a:null;
+}
 function render() {
-  const p=selected(), age=el('age').valueAsNumber, sex=form.elements.sex.value, smoke=form.elements.smoke.value, k='S'+sex+smoke;
+  const age=validAge();
+  if(age===null){el('status').textContent='Age must be a whole number from 18 to 64.';return;}
+  const p=selected(), sex=form.elements.sex.value, smoke=form.elements.smoke.value, k='S'+sex+smoke;
   const i=age-18, rate=p.rates[k][i];
   el('name').textContent=p.name;
   el('price').textContent=money(rate);
