@@ -1,0 +1,56 @@
+name: Daily maintenance
+on:
+  schedule:
+    - cron: "0 0 * * *" # 08:00 Hong Kong time
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt ruff mypy pip-audit
+      # Each check records its outcome; the job decides at the end. Default shell uses pipefail.
+      - id: test
+        continue-on-error: true
+        run: python -m unittest discover -v 2>&1 | tee test.txt
+      - id: lint
+        continue-on-error: true
+        # Bug-class rules only (pyflakes + syntax); the repo's compact style is intentional.
+        run: ruff check --isolated --select F,E9 . 2>&1 | tee lint.txt
+      - id: types
+        continue-on-error: true
+        run: mypy --ignore-missing-imports *.py 2>&1 | tee types.txt
+      - id: audit
+        continue-on-error: true
+        run: pip-audit -r requirements.txt 2>&1 | tee audit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maintenance-report
+          path: "*.txt"
+          retention-days: 14
+      - name: Open or update tracking issue
+        if: contains(join(steps.*.outcome, ','), 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BODY: |
+            Daily maintenance found problems: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            test=${{ steps.test.outcome }} lint=${{ steps.lint.outcome }} types=${{ steps.types.outcome }} audit=${{ steps.audit.outcome }}
+        run: |
+          gh label create auto-maintenance --color BFD4F2 --description "Daily maintenance findings" 2>/dev/null || true
+          n=$(gh issue list --label auto-maintenance --state open --json number -q '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$BODY"
+          else gh issue create --title "Daily maintenance findings" --label auto-maintenance --body "$BODY"; fi
+      - name: Fail on broken tests or vulnerable dependencies
+        if: steps.test.outcome == 'failure' || steps.audit.outcome == 'failure'
+        run: exit 1
